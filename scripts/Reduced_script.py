@@ -3,6 +3,7 @@ from Final_script import (
     business_questions,
     clean_data,
     display_final_board,
+    export_analysis,
     technical_questions,
 )
 
@@ -23,3 +24,7 @@ technical_questions(original_dfs, df_final)
 # %%
 # Questions from business team
 business_questions(df_final)
+
+# %%
+# Export the analysis tables (Excel) and the charts (PNG)
+export_analysis(original_dfs, df_final, output_dir="../outputs")
