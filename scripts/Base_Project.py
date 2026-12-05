@@ -2,8 +2,6 @@
 !uv add openpyxl
 
 # %%
-from re import M
-
 import pandas as pd
 import matplotlib.pyplot as plt
 
