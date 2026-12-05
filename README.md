@@ -25,7 +25,8 @@ This project replaces that workflow with a Python pipeline that:
 | | Technical question 5 (general statistical description) | ✅ Done | `technical_questions()` |
 | | Business questions 1 to 5 | ✅ Done | `business_questions()` |
 | 3. Graph analysis | Number of visits per gender, number of visits per department | ✅ Done | `business_questions()` and the Streamlit app |
-| 4. Export the analysis | Export the analysis tables and graphs to Excel / PNG | ✅ Done | `export_analysis()` → `outputs/` |
+| 4. Export the analysis | Export the analysis tables and graphs to Excel / PNG | ✅ Done | `export_analysis()` → `outputs/`, and download buttons in the app |
+| Bonus: Streamlit app | Make the whole analysis available in a web page | ✅ Done | `scripts/app.py` (3 pages) |
 
 ## Data
 
@@ -52,7 +53,13 @@ Project/
 │   ├── Base_Project.py       # first version: the whole analysis, cell by cell
 │   ├── Final_script.py       # the same analysis, organised into reusable functions
 │   ├── Reduced_script.py     # short script that runs the analysis with a few lines
-│   └── streamlit_app.py      # web app: upload files, concatenate / merge, get the answers
+│   ├── app.py                # Streamlit app: entry point (sidebar + navigation)
+│   ├── app_utils.py          # Streamlit app: cached loading, answers, charts, exports
+│   ├── requirements.txt      # dependencies for an online deployment (Streamlit Cloud)
+│   └── views/                # Streamlit app: one file per page
+│       ├── presentation.py   #   page 1 - project overview
+│       ├── questions.py      #   page 2 - answers to the two teams
+│       └── data_and_charts.py#   page 3 - final table, charts and downloads
 ├── pyproject.toml            # dependencies (managed with uv)
 └── uv.lock
 ```
@@ -62,7 +69,7 @@ Project/
 1. **`Base_Project.py`**: the first working version, written step by step in `# %%` cells.
 2. **`Final_script.py`**: the repeated steps were turned into functions (loading, cleaning, questions, charts), so the same code is written only once.
 3. **`Reduced_script.py`**: thanks to these functions, the whole analysis now runs with a few lines.
-4. **`streamlit_app.py`**: the same logic in a web page, so anyone can upload their own files and get the answers without writing code.
+4. **Streamlit app (`app.py`, `app_utils.py`, `views/`)**: the same functions in a web page, so anyone can read the answers, see the charts and download the exports without writing code. The app imports `Final_script.py`: no calculation is written twice.
 
 ## Installation
 
@@ -95,7 +102,13 @@ Open `scripts/Reduced_script.py` in VS Code and click **Run All** (or **Run Cell
 It also writes `data/HospitalER-Final.xlsx`, and the last cell exports the analysis to the `outputs/` folder (see below).
 
 ```python
-from Final_script import business_questions, clean_data, display_final_board, technical_questions
+from Final_script import (
+    business_questions,
+    clean_data,
+    display_final_board,
+    export_analysis,
+    technical_questions,
+)
 
 df_final, original_dfs = clean_data(
     er_paths=["../data/HospitalER-Part1.csv", "../data/HospitalER-Part2.csv"],
@@ -123,21 +136,44 @@ export_analysis(original_dfs, df_final, output_dir="../outputs")
 
 ### Option 2: the Streamlit app
 
+From the project root:
+
 ```bash
-uv run streamlit run scripts/streamlit_app.py
+uv run streamlit run scripts/app.py
 ```
 
-The app opens at `http://localhost:8501`:
+(`streamlit` and `altair` are already listed in `pyproject.toml`, so `uv sync` installs them.)
 
-1. **Load the data**: drop one or more CSV / Excel files to concatenate, and optionally a table to merge.
-2. **Concatenate**: the files are stacked; an error message is shown if their columns do not match.
-3. **Merge**: choose the common column and the type of merge (`left` or `inner`).
-4. **Results**, in three tabs:
-   - *Final board*: the final table, with an Excel download button;
-   - *Questions from technical team*;
-   - *Questions from business team*: choose the columns to use (the hospital columns are pre-selected), then read the answers and the charts.
+The app opens at `http://localhost:8501`. Stop it with **Ctrl + C** in the terminal.
 
-The app works with any CSV or Excel files, not only the hospital data.
+#### Data source (sidebar)
+
+- **Course data (data folder)**: the app reads the 3 files from `data/`. This option only appears when the folder contains them.
+- **Upload my own files**: drop one or more ER CSV files (separator `;`) and the gender mapping Excel file. Every page updates automatically. If the CSV files do not have the same columns, an error message is shown instead of a crash.
+
+#### The three pages
+
+| Page | Content |
+|---|---|
+| 🏥 **Project overview** | Context of the hospital, the 4 objectives, the move from notebook to functions, a diagram of the pipeline (concatenate → merge → final table → answers and exports) and key figures |
+| ❓ **Team questions** | Two tabs. *Data team*: shapes of every table (with a check that no line was lost by the merge), column names, top 5 / last 5 lines, statistical description (all columns or numeric only). *Operational team*: number of visits, visits per gender (with the share of each), top 3 departments, average satisfaction and average waiting time, with notes on missing values |
+| 📊 **Final table & charts** | The consolidated table with gender and department filters, Excel download of the full table, the two interactive charts (hover a bar to read its value), the numbers behind the charts, and the downloads of `export_analysis()`: `HospitalER-Analysis.xlsx` and the two PNG charts |
+
+#### How the app is built
+
+| File | Role |
+|---|---|
+| `app.py` | Sets up the page, builds the sidebar (data source), stores the tables in `st.session_state` so every page can use them, and declares the 3 pages with `st.navigation` |
+| `app_utils.py` | Calls the functions of `Final_script.py` (`load_csv_files`, `concatenate_dataframes`, `add_gender_description`, `export_analysis`). Loading and exports are cached with `@st.cache_data`, so the files are read only once. Also holds the small helpers for the answers and the Altair bar charts |
+| `views/*.py` | One file per page, only display code |
+
+Streamlit re-runs the script from top to bottom at each click: the cache and `st.session_state` keep the data in memory between runs.
+
+#### Deploy online (Streamlit Community Cloud)
+
+1. Push the project to GitHub.
+2. On [share.streamlit.io](https://share.streamlit.io), create an app with **Main file path** = `scripts/app.py`. The dependencies are read from `scripts/requirements.txt`.
+3. The `data/` folder is not tracked by Git, so the online app starts in **Upload my own files** mode. To show the course data directly, put the 3 files in a `scripts/data/` folder and commit them: the app also looks there.
 
 ## Functions (`scripts/Final_script.py`)
 
@@ -181,7 +217,7 @@ Notes:
 
 ## Tools
 
-Python 3.15, pandas, matplotlib, openpyxl, Streamlit, uv.
+Python 3.15, pandas, matplotlib, openpyxl, Streamlit, Altair, uv.
 
 ## Author
 
